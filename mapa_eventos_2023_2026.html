@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Georreferenciación de Eventos PBA — 2026 vs 2023</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: #0f172a; color: #e2e8f0; position: relative; }
+    #sidebar { width: 350px; min-width: 300px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; z-index: 1200; transition: transform .25s ease; }
+    #sidebar header { padding: 14px 16px; border-bottom: 1px solid #334155; background: #0f172a; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    #sidebar h1 { font-size: 16px; font-weight: 700; color: #f8fafc; margin-bottom: 3px; }
+    #sidebar .sub { font-size: 12px; color: #94a3b8; }
+    #closeSidebarBtn { display: none; background: #334155; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; font-size: 14px; cursor: pointer; }
+    .section { padding: 12px 16px; border-bottom: 1px solid #334155; }
+    .section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; margin-bottom: 8px; }
+    .layer-toggle { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; border-radius: 8px; background: #0f172a; margin-bottom: 8px; cursor: pointer; border: 1px solid #334155; transition: border-color .15s; }
+    .layer-toggle:hover { border-color: #64748b; }
+    .layer-left { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; flex-shrink: 0; }
+    .dot-2026 { background: #2563eb; }
+    .dot-2023 { background: #dc2626; }
+    .layer-title { font-size: 13px; font-weight: 600; color: #f1f5f9; }
+    .layer-desc { font-size: 11px; color: #94a3b8; }
+    .badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .badge-2026 { background: rgba(37,99,235,0.2); color: #60a5fa; }
+    .badge-2023 { background: rgba(220,38,38,0.2); color: #f87171; }
+    .zoom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    button.btn { background: #334155; color: #f1f5f9; border: 1px solid #475569; padding: 8px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: background .15s; }
+    button.btn:hover { background: #475569; }
+    select, input[type="text"] { width: 100%; background: #0f172a; color: #f1f5f9; border: 1px solid #475569; border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 8px; }
+    #list-container { flex: 1; overflow-y: auto; padding: 10px 14px; -webkit-overflow-scrolling: touch; }
+    .ev-card { background: #0f172a; border: 1px solid #334155; border-left: 4px solid #64748b; border-radius: 6px; padding: 9px 11px; margin-bottom: 8px; cursor: pointer; transition: transform .1s, border-color .15s; }
+    .ev-card:hover { border-color: #94a3b8; transform: translateX(2px); }
+    .ev-card.y2026 { border-left-color: #2563eb; }
+    .ev-card.y2023 { border-left-color: #dc2626; }
+    .ev-top { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 3px; }
+    .ev-place { font-size: 12.5px; font-weight: 600; color: #f8fafc; margin-bottom: 2px; }
+    .ev-sub { font-size: 11px; color: #cbd5e1; }
+    #map { flex: 1; height: 100%; width: 100%; }
+    .leaflet-popup-content-wrapper { border-radius: 8px; }
+    .popup-box { font-family: 'Segoe UI', sans-serif; font-size: 12.5px; line-height: 1.45; max-width: 270px; color: #1e293b; }
+    .popup-tag { display: inline-block; padding: 2px 7px; border-radius: 4px; color: #fff; font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+    .tag-2026 { background: #2563eb; }
+    .tag-2023 { background: #dc2626; }
+    .popup-box h3 { font-size: 13.5px; margin-bottom: 5px; color: #0f172a; }
+    .popup-box p { margin-bottom: 4px; }
+    .popup-meta { font-size: 11px; color: #64748b; margin-top: 6px; border-top: 1px solid #e2e8f0; padding-top: 4px; }
+
+    /* Barra flotante para celular */
+    #mobileBar { display: none; position: fixed; bottom: 14px; left: 10px; right: 10px; z-index: 1100; background: rgba(15, 23, 42, 0.94); border: 1px solid #334155; border-radius: 12px; padding: 8px 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); backdrop-filter: blur(6px); align-items: center; justify-content: space-between; gap: 6px; }
+    .m-btn { background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .m-chip { flex: 1; justify-content: center; background: #1e293b; }
+    .m-chip.active-2026 { border-color: #2563eb; background: rgba(37,99,235,0.22); color: #93c5fd; }
+    .m-chip.active-2023 { border-color: #dc2626; background: rgba(220,38,38,0.22); color: #fca5a5; }
+    .m-chip.off { opacity: 0.45; }
+    #backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1150; }
+
+    @media (max-width: 768px) {
+      #sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 88vw; max-width: 360px; min-width: 0; transform: translateX(-105%); box-shadow: 4px 0 24px rgba(0,0,0,0.6); }
+      #sidebar.open { transform: translateX(0); }
+      #closeSidebarBtn { display: inline-block; }
+      #mobileBar { display: flex; }
+      #backdrop.show { display: block; }
+      .leaflet-control-attribution { margin-bottom: 64px !important; font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="backdrop" onclick="toggleSidebar(false)"></div>
+  <aside id="sidebar">
+    <header>
+      <div>
+        <h1>Eventos PBA: 2026 vs 2023</h1>
+        <div class="sub">Informe de Panorama Social · PBA</div>
+      </div>
+      <button id="closeSidebarBtn" onclick="toggleSidebar(false)">✕</button>
+    </header>
+
+    <div class="section">
+      <h2>Capas geográficas</h2>
+      <label class="layer-toggle">
+        <div class="layer-left">
+          <input type="checkbox" id="chk2026" checked />
+          <span class="dot dot-2026"></span>
+          <div>
+            <div class="layer-title">Año 2026 (Noviembre)</div>
+            <div class="layer-desc">Reclamos por asistencia alimentaria</div>
+          </div>
+        </div>
+        <span class="badge badge-2026" id="cnt2026">16</span>
+      </label>
+
+      <label class="layer-toggle" style="margin-bottom:0;">
+        <div class="layer-left">
+          <input type="checkbox" id="chk2023" checked />
+          <span class="dot dot-2023"></span>
+          <div>
+            <div class="layer-title">Año 2023 (Agosto)</div>
+            <div class="layer-desc">Incidentes / saqueos (22 al 25 ago)</div>
+          </div>
+        </div>
+        <span class="badge badge-2023" id="cnt2023">60</span>
+      </label>
+    </div>
+
+    <div class="section">
+      <h2>Zoom rápido</h2>
+      <div class="zoom-grid">
+        <button class="btn" onclick="zoomTo('pba')">Provincia (Todos)</button>
+        <button class="btn" onclick="zoomTo('amba')">AMBA / Conurbano</button>
+        <button class="btn" onclick="zoomTo('mdp')">Mar del Plata</button>
+        <button class="btn" onclick="zoomTo('laplata')">La Plata</button>
+        <button class="btn" onclick="zoomTo('sannicolas')">San Nicolás</button>
+        <button class="btn" onclick="zoomTo('bahia')">Bahía Blanca</button>
+      </div>
+    </div>
+
+    <div class="section" style="padding-bottom: 6px;">
+      <h2>Filtrar eventos</h2>
+      <select id="partidoFilter">
+        <option value="">Todos los partidos</option>
+      </select>
+      <input type="text" id="searchInput" placeholder="Buscar por calle, comercio, actor..." />
+    </div>
+
+    <div id="list-container"></div>
+  </aside>
+
+  <main id="map"></main>
+
+  <div id="mobileBar">
+    <button class="m-btn" onclick="toggleSidebar(true)">☰ Filtros</button>
+    <button class="m-btn m-chip active-2026" id="mBtn2026" onclick="toggleLayerMobile(2026)">
+      <span class="dot dot-2026" style="width:10px;height:10px;"></span> 2026 (<span id="mCnt2026">16</span>)
+    </button>
+    <button class="m-btn m-chip active-2023" id="mBtn2023" onclick="toggleLayerMobile(2023)">
+      <span class="dot dot-2023" style="width:10px;height:10px;"></span> 2023 (<span id="mCnt2023">60</span>)
+    </button>
+  </div>
+
+  <script>
+    const DATA = {"2026": [{"id": "2026-01", "anio": 2026, "fecha": "2026-11-12", "partido": "General Pueyrredón", "localidad": "Mar del Plata", "tipo": "Asistencia alimentaria", "lugar": "Hipermercado Carrefour - Av. Constitución 7598", "actores": "Polo Obrero, MTR, BUEL, Cooperativa Trabajar", "personas": 50, "corte": "Sí", "extracto": "50 integrantes se concentraron frente al Hipermercado Carrefour (Av. Constitución 7598), con corte de arterias.", "lat": -37.952399, "lon": -57.579747, "precision": "ArcGIS (StreetAddress, score=100)", "match_addr": "Avenida Constitución 7598, Mar del Plata, General Pueyrredón, B7606, Provincia de Buenos Aires"}, {"id": "2026-02", "anio": 2026, "fecha": "2026-11-12", "partido": "La Matanza", "localidad": "Gregorio de Laferrere", "tipo": "Asistencia alimentaria", "lugar": "Delegación Municipal Laferrere - Av. Luro 5757 (concentración previa Ruta 21 y Luro)", "actores": "MIJD (Raúl Castells)", "personas": 30, "corte": "No especificado", "extracto": "30 personas de MIJD se autoconvocan frente al McDonald's de Laferrere (Ruta 21 y Luro) y se desplazan a la Delegación Municipal (Av. Luro 5757).", "lat": -34.746122, "lon": -58.590287, "precision": "ArcGIS (StreetAddress, score=100)", "match_addr": "Avenida Luro 5757, Gregorio de Laferrere, González Catán, La Matanza, B1757, Provincia de Buenos Aires"}, {"id": "2026-03", "anio": 2026, "fecha": "2026-11-13", "partido": "General Pueyrredón", "localidad": "Mar del Plata", "tipo": "Asistencia alimentaria", "lugar": "Frigorífico Industrial Mar del Plata - Ruta Nacional Nº 2 km 387.5", "actores": "MTR - Votamos Luchar", "personas": 3, "corte": "No", "extracto": "3 personas del MTR - VL se hicieron presentes en el Matadero Frigorífico Industrial Mar del Plata (RN 2 km 387.5).", "lat": -37.840970290898994, "lon": -57.61751694233024, "precision": "Exacta (informe)"}, {"id": "2026-04", "anio": 2026, "fecha": "2026-11-13", "partido": "Presidente Perón", "localidad": "Guernica", "tipo": "Asistencia alimentaria", "lugar": "Municipalidad de Presidente Perón - Crisólogo Larralde 241", "actores": "FOL, MULCS, Coord. Cambio Social", "personas": null, "corte": "No", "extracto": "Referentes de FOL se presentan en la Municipalidad de Presidente Perón (Crisólogo Larralde 241, Guernica) para entregar petitorio.", "lat": -34.917767, "lon": -58.379807, "precision": "ArcGIS (StreetAddress, score=98.97)", "match_addr": "Avenida Crisólogo Larralde 241, Guernica, Presidente Perón, Provincia de Buenos Aires"}, {"id": "2026-05", "anio": 2026, "fecha": "2026-11-13", "partido": "Esteban Echeverría", "localidad": "Monte Grande", "tipo": "Asistencia alimentaria", "lugar": "Desarrollo Social Esteban Echeverría - Sofía Terrero de Santamarina 464", "actores": "FOL, MULCS, Coord. Cambio Social, Frente Popular Darío Santillán", "personas": 20, "corte": "No", "extracto": "20 personas se concentraron en Desarrollo Social (Sofía Terrero de Santamarina 464, Monte Grande) y presentaron petitorio.", "lat": -34.818784, "lon": -58.465822, "precision": "ArcGIS (StreetName, score=95.46)", "match_addr": "Calle Sofia de Santamarina, Monte Grande, Esteban Echeverría, Provincia de Buenos Aires"}, {"id": "2026-06", "anio": 2026, "fecha": "2026-11-13", "partido": "La Plata", "localidad": "La Plata", "tipo": "Asistencia alimentaria", "lugar": "Casa de Gobierno - Calle 6 e/ Avdas. 51 y 53", "actores": "FOL", "personas": 100, "corte": "Sí", "extracto": "100 integrantes de FOL y otras agrupaciones se movilizaron hacia Casa de Gobierno (6 e/ 51 y 53) contra despidos de cooperativistas. Con corte.", "lat": -34.914335, "lon": -57.948121, "precision": "ArcGIS (StreetInt, score=100)", "match_addr": "Calle 6 & Avenida 51, La Plata, Provincia de Buenos Aires"}, {"id": "2026-07", "anio": 2026, "fecha": "2026-11-16", "partido": "General Pueyrredón", "localidad": "Mar del Plata", "tipo": "Asistencia alimentaria", "lugar": "Secretaría de Desarrollo Social Municipal - Teodoro Bronzini 1147", "actores": "UTEP, MTE", "personas": 40, "corte": "No", "extracto": "40 integrantes de UTEP y MTE se concentraron en la Secretaría de Desarrollo Social Municipal (Teodoro Bronzini 1147, Mar del Plata).", "lat": -37.978626, "lon": -57.57559, "precision": "ArcGIS (StreetAddress, score=98.97)", "match_addr": "Calle Teodoro Bronzini 1147, Mar del Plata, General Pueyrredón, B7604, Provincia de Buenos Aires"}, {"id": "2026-08", "anio": 2026, "fecha": "2026-11-19", "partido": "General Pueyrredón", "localidad": "Mar del Plata", "tipo": "Asistencia alimentaria", "lugar": "Municipio Gral. Pueyrredón - Hipólito Yrigoyen 1627", "actores": "Agrupación social Mariano Ferreyra (Pablo Barragán)", "personas": 80, "corte": "No", "extracto": "80 integrantes concentrados en el hall del Municipio Gral. Pueyrredón (Hipólito Yrigoyen 1627) reclamando canastas navideñas. Sin corte.", "lat": -37.997326, "lon": -57.549477, "precision": "ArcGIS (StreetAddress, score=98.97)", "match_addr": "Calle Hipólito Yrigoyen 1627, Mar del Plata, General Pueyrredón, B7600, Provincia de Buenos Aires"}, {"id": "2026-09", "anio": 2026, "fecha": "2026-11-24", "partido": "General Pueyrredón", "localidad": "Mar del Plata", "tipo": "Asistencia alimentaria", "lugar": "Mayorista Vital - Ruta 88 y Nápoles (desde Ruta 88 y Génova)", "actores": "MTR, Convocatoria Segunda Independencia, Mov. Social Miguel Roldán", "personas": 50, "corte": "Sí", "extracto": "50 integrantes se movilizaron desde Ruta 88 y Génova hacia las puertas del Mayorista Vital (Ruta 88 y Nápoles). Con corte.", "lat": -38.010424, "lon": -57.624437, "precision": "Validado (Av. Pte. Perón / Ruta 88 - Vital Mar del Plata)", "match_addr": "Avenida Presidente Perón 1899 (Ruta 88), Mar del Plata, Buenos Aires"}, {"id": "2026-10", "anio": 2026, "fecha": "2026-11-26", "partido": "La Plata", "localidad": "La Plata", "tipo": "Asistencia alimentaria", "lugar": "Plaza Moreno / Carrefour calle 7 e/ 47 y 48 (marcha desde Plaza Italia)", "actores": "CCC y FOL", "personas": 300, "corte": "Sí", "extracto": "300 integrantes concentraron en Plaza Italia (7 y 44), marcharon a Carrefour (7 e/ 47 y 48), Min. Infraestructura (7 e/ 58 y 59) y Plaza Moreno (12 e/ 51 y 53). Con corte.", "lat": -34.912925, "lon": -57.95209, "precision": "Validado Nominatim (Casco Urbano La Plata - Calle 7 e/ 47 y 48)", "match_addr": "Avenida 7 entre 47 y 48 (Carrefour / centro), La Plata, Buenos Aires"}, {"id": "2026-11", "anio": 2026, "fecha": "2026-11-26", "partido": "José C. Paz", "localidad": "José C. Paz", "tipo": "Asistencia alimentaria y Ayuda social", "lugar": "Estación ferroviaria José C. Paz - Leandro N. Alem y Av. Hipólito Yrigoyen", "actores": "UTEP", "personas": 40, "corte": "No", "extracto": "40 integrantes de UTEP se concentraron en la estación ferroviaria (Leandro N. Alem y Av. Hipólito Yrigoyen) para partir hacia CABA. Sin corte.", "lat": -34.518352, "lon": -58.750211, "precision": "ArcGIS (StreetInt, score=99.83)", "match_addr": "Calle Leandro Nicéforo Alem & Avenida Presidente Hipólito Yrigoyen, José C. Paz, José Carlos Paz, José C. Paz, B1665, Provincia de Buenos Aires"}, {"id": "2026-12", "anio": 2026, "fecha": "2026-11-26", "partido": "Quilmes", "localidad": "Quilmes", "tipo": "Asistencia alimentaria y Ayuda social", "lugar": "Supermercado COTO - Humberto Primo y Lavalle", "actores": "MTE, UTEP, Movimiento Evita", "personas": 60, "corte": "No", "extracto": "60 integrantes concentrados frente al supermercado COTO (Humberto Primo y Lavalle) para entrega de petitorio de alimentos. Sin corte.", "lat": -34.724414, "lon": -58.255542, "precision": "ArcGIS (StreetInt, score=99.67)", "match_addr": "Calle Humberto Primo & Calle Lavalle, Quilmes, B1878, Provincia de Buenos Aires"}, {"id": "2026-13", "anio": 2026, "fecha": "2026-11-26", "partido": "Esteban Echeverría", "localidad": "9 de Abril", "tipo": "Asistencia alimentaria y Ayuda social", "lugar": "Supermercado Carrefour - Ruta 4 y Olimpo", "actores": "Libres del Sur Matanza, MTE, UTEP", "personas": 50, "corte": "Reducción de calzada", "extracto": "50 integrantes concentrados frente al supermercado Carrefour (Ruta 4 y Olimpo) para entrega de petitorio. Reducen calzada.", "lat": -34.74239, "lon": -58.494936, "precision": "ArcGIS (StreetInt, score=99.85)", "match_addr": "RP-4 & Avenida Olimpo, Nueve de Abril, Monte Grande, Esteban Echeverría, Provincia de Buenos Aires"}, {"id": "2026-14", "anio": 2026, "fecha": "2026-11-26", "partido": "Tigre", "localidad": "Tigre", "tipo": "Asistencia alimentaria y Ayuda social", "lugar": "Supermercado Maxi-Carrefour - España y Alte. Brown", "actores": "UTEP - Movimiento Evita", "personas": 20, "corte": "No", "extracto": "20 integrantes de UTEP-Evita concentrados frente al Maxi-Carrefour (España y Alte. Brown) reclamando alimentos para Barrio Garrote. Sin corte.", "lat": -34.433808, "lon": -58.565894, "precision": "ArcGIS (StreetInt, score=99.67)", "match_addr": "Calle España & Calle Almirante Brown, Tigre, B1648, Provincia de Buenos Aires"}, {"id": "2026-15", "anio": 2026, "fecha": "2026-11-26", "partido": "Almirante Brown", "localidad": "Burzaco", "tipo": "Asistencia alimentaria", "lugar": "Maxicarrefour - 2 de Abril y República", "actores": "CCC y MTE", "personas": 100, "corte": "No", "extracto": "100 personas concentradas frente al Maxicarrefour (2 de Abril y República) reclamando alimentos. Sin corte.", "lat": -34.820866, "lon": -58.365254, "precision": "ArcGIS (StreetInt, score=99.83)", "match_addr": "Calle 2 de Abril & Avenida República Argentina, Burzaco, Almirante Brown, B1852, Provincia de Buenos Aires"}, {"id": "2026-16", "anio": 2026, "fecha": "2026-11-26", "partido": "Avellaneda", "localidad": "Sarandí", "tipo": "Asistencia alimentaria", "lugar": "Supermercado COTO Sarandí - Av. Mitre 3300", "actores": "UTEP", "personas": 40, "corte": "No", "extracto": "40 integrantes de UTEP concentrados frente al Supermercado COTO de Sarandí (Av. Mitre 3300) reclamando alimentos. Sin corte.", "lat": -34.68299, "lon": -58.34301, "precision": "ArcGIS (PointAddress, score=100)", "match_addr": "Avenida Presidente Bartolomé Mitre 3300, Sarandí, Avellaneda, B1872, Provincia de Buenos Aires"}], "2023": [{"id": "2023-01", "anio": 2023, "fecha": "2023-08-22", "partido": "Escobar", "localidad": "Maquinista Savio", "pu": "PU 245142", "lugar": "Supermercado Dia% - Av. Constitución (RP 26) y Corrientes", "extracto": "Tentativa de saqueo a Supermercado Dia% en Av. Constitución (RP 26) y Corrientes; 6 aprehendidos, sustracción de bebidas alcohólicas y pedradas a policía.", "lat": -34.409249, "lon": -58.77182, "precision": "Validado ArcGIS (Intersección RP 26 y Corrientes)", "match_addr": "RP-26 (Av. Constitución) & Calle Corrientes, Maquinista Savio, Escobar"}, {"id": "2023-02", "anio": 2023, "fecha": "2023-08-22", "partido": "Escobar", "localidad": "Escobar", "pu": "AP00000231-0162632/2023", "lugar": "Supermercado Día - Ruta 26", "extracto": "Robo doblemente agravado en poblado y en banda con menores en supermercado Día de Ruta 26 (Cría. Escobar 4ta); 6 aprehendidos.", "lat": -34.4094, "lon": -58.77165, "precision": "Validado ArcGIS (Intersección RP 26 y Corrientes, offset visual 15m)", "match_addr": "RP-26 & Calle Corrientes, Maquinista Savio, Escobar"}, {"id": "2023-03", "anio": 2023, "fecha": "2023-08-22", "partido": "Ezeiza", "localidad": "Tristán Suárez", "pu": "S/N", "lugar": "Comercio Bueno Más - Lavalle 1040", "extracto": "Aprox. 15 personas intentan ingresar a comercio Bueno Más (Lavalle 1040, Tristán Suárez) y sustraen mercadería de verdulería exterior.", "lat": -34.892901, "lon": -58.578589, "precision": "ArcGIS (PointAddress, score=99.08)", "match_addr": "Calle Lavalle 1040, Tristán Suárez, José María Ezeiza, Ezeiza, B1804, Provincia de Buenos Aires"}, {"id": "2023-04", "anio": 2023, "fecha": "2023-08-22", "partido": "General Pueyrredón", "localidad": "Mar del Plata", "pu": "PU 245070", "lugar": "Supermercado Souto - Cerrito y García Lorca", "extracto": "Alrededor de 30 personas frente a Supermercado Souto (Cerrito y García Lorca) rompen vidriera e intentan ingresar.", "lat": -38.051529, "lon": -57.579963, "precision": "ArcGIS (StreetInt, score=99.67)", "match_addr": "Calle Cerrito & Calle Garcia Lorca, Mar del Plata, General Pueyrredón, B7608, Provincia de Buenos Aires"}, {"id": "2023-05", "anio": 2023, "fecha": "2023-08-22", "partido": "José C. Paz", "localidad": "José C. Paz", "pu": "S/N", "lugar": "Super de Barrio - Av. Perón y Chile", "extracto": "Aprox. 20 personas ingresan violentamente a Super de Barrio (Av. Perón y Chile) y sustraen alimentos y alcohol.", "lat": -34.526842, "lon": -58.733044, "precision": "ArcGIS (StreetInt, score=99.83)", "match_addr": "Avenida Presidente Juan Domingo Perón & Calle Chile, José C. Paz, José Carlos Paz, José C. Paz, B1665, Provincia de Buenos Aires"}, {"id": "2023-06", "anio": 2023, "fecha": "2023-08-22", "partido": "José C. Paz", "localidad": "José C. Paz", "pu": "PU 244902", "lugar": "Supermercado Mayorista Dia% - Croacia y Adolfo Alsina", "extracto": "4 aprehendidos tras sustraer mercadería del Supermercado Mayorista Dia% (Croacia y Adolfo Alsina).", "lat": -34.522373, "lon": -58.787118, "precision": "ArcGIS (StreetInt, score=99.66)", "match_addr": "Avenida Croacia & Calle Adolfo Alsina, José C. Paz, José Carlos Paz, José C. Paz, B1666, Provincia de Buenos Aires"}, {"id": "2023-07", "anio": 2023, "fecha": "2023-08-22", "partido": "José C. Paz", "localidad": "José C. Paz", "pu": "AP00001820-0162556/2023", "lugar": "Supermercado s/n - Chacabuco e/ Quito y Guanacaste", "extracto": "15 personas arrojan piedras y fuerzan puerta de supermercado cerrado en Chacabuco e/ Quito y Guanacaste.", "lat": -34.502651, "lon": -58.783442, "precision": "ArcGIS (StreetInt, score=99.66)", "match_addr": "Calle Chacabuco & Calle Quito, José C. Paz, José Carlos Paz, José C. Paz, Provincia de Buenos Aires"}, {"id": "2023-08", "anio": 2023, "fecha": "2023-08-22", "partido": "Malvinas Argentinas", "localidad": "Grand Bourg", "pu": "S/N", "lugar": "Super Peko Express - Av. Los Olivos y Hooke", "extracto": "Aprox. 20 personas ingresan violentamente a Super Peko Express (Av. Los Olivos y Hooke) y sustraen alimentos y alcohol.", "lat": -34.465348, "lon": -58.712924, "precision": "ArcGIS (StreetInt, score=99.85)", "match_addr": "Avenida Olivos & Avenida Roberto Hooke, Grand Bourg, Los Polvorines, Malvinas Argentinas, Provincia de Buenos Aires"}, {"id": "2023-09", "anio": 2023, "fecha": "2023-08-22", "partido": "Moreno", "localidad": "La Reja", "pu": "PU 244955", "lugar": "Supermercado chino - Padre Fahy y San Juan", "extracto": "Grupo de 200 personas incendia, daña y saquea supermercado chino en Padre Fahy y San Juan; 6 aprehendidos y comisario lesionado.", "lat": -34.669894, "lon": -58.827143, "precision": "ArcGIS (StreetInt, score=99.71)", "match_addr": "Calle Reverendo Padre Fahy & Calle San Juan, La Reja, Moreno, Provincia de Buenos Aires"}, {"id": "2023-10", "anio": 2023, "fecha": "2023-08-22", "partido": "Moreno", "localidad": "La Reja", "pu": "S/N", "lugar": "Supermercado chino - San Carlos y La Argentinidad", "extracto": "Varios sujetos saquean supermercado chino en San Carlos y La Argentinidad y apedrean al personal policial.", "lat": -34.68027, "lon": -58.825838, "precision": "ArcGIS (StreetName, score=83)", "match_addr": "Calle San Carlos, La Reja, Moreno, Provincia de Buenos Aires"}, {"id": "2023-11", "anio": 2023, "fecha": "2023-08-22", "partido": "Moreno", "localidad": "Cuartel V", "pu": "S/N", "lugar": "Av. Derqui y El Teatro", "extracto": "Al menos 50 personas arrojan piedras contra cerco policial y de Gendarmería en Av. Derqui y El Teatro por posible saqueo; 1 aprehendido.", "lat": -34.530113, "lon": -58.802407, "precision": "ArcGIS (StreetInt, score=99.86)", "match_addr": "Avenida Derqui & Calle El Teatro, Cuartel V, Moreno, B1740, Provincia de Buenos Aires"}, {"id": "2023-12", "anio": 2023, "fecha": "2023-08-22", "partido": "Moreno", "localidad": "Moreno", "pu": "PU 244862", "lugar": "Comercio de ropa Narrow - Belgrano y Mitre", "extracto": "15 personas ingresan y sustraen prendas de vestir en comercio Narrow (Belgrano y Mitre); 1 aprehendido.", "lat": -34.649424, "lon": -58.788496, "precision": "ArcGIS (StreetInt, score=99.67)", "match_addr": "Calle Manuel Belgrano & Calle Bartolomé Mitre, Moreno, Provincia de Buenos Aires"}, {"id": "2023-13", "anio": 2023, "fecha": "2023-08-22", "partido": "Pilar", "localidad": "Pilar", "pu": "S/N", "lugar": "Supermercado chino Tendis - Uruguay y Conrado N. Roxlo (Bº Pilarica)", "extracto": "Aprox. 20 personas intentan saquear supermercado chino Tendis (Uruguay y Conrado N. Roxlo); 2 aprehendidos.", "lat": -34.468211, "lon": -58.897622, "precision": "ArcGIS (StreetInt, score=99.67)", "match_addr": "Calle Uruguay & Calle C N Roxlo, Pilar, B1634, Provincia de Buenos Aires"}, {"id": "2023-14", "anio": 2023, "fecha": "2023-08-22", "partido": "San Fernando", "localidad": "San Fernando", "pu": "S/N", "lugar": "Super Ruta 202 - Av. Hipólito Yrigoyen 6532", "extracto": "Grupo de personas intenta saquear Super Ruta 202 (Av. Hipólito Yrigoyen 6532 e/ Garibaldi y Pedro León Gallo); 1 aprehendido con barreta.", "lat": -34.459032, "lon": -58.589986, "precision": "ArcGIS (StreetName, score=97.59)", "match_addr": "Avenida Hipólito Yrigoyen, San Fernando, Provincia de Buenos Aires"}, {"id": "2023-15", "anio": 2023, "fecha": "2023-08-22", "partido": "San Isidro", "localidad": "La Cava", "pu": "AP00001710-0162861/2023", "lugar": "Supermercado chino Delta - José Ingenieros 1802", "extracto": "Grupo encapuchado ingresa en manada a supermercado chino Delta (José Ingenieros 1802) sustrayendo mercadería y caja registradora; 3 identificados.", "lat": -34.4696, "lon": -58.544693, "precision": "ArcGIS (PointAddress, score=99.1)", "match_addr": "Calle José Ingenieros 1802, Béccar, San Isidro, B1643, Provincia de Buenos Aires"}, {"id": "2023-16", "anio": 2023, "fecha": "2023-08-22", "partido": "Tigre", "localidad": "El Talar", "pu": "S/N", "lugar": "Supermercado chino El Ahorro - Av. San Martín 3268", "extracto": "Entre 50 y 60 sujetos encapuchados fuerzan persiana con barretas en Supermercado El Ahorro (Av. San Martín 3268 e/ Carabobo y Lavalleja) y sustraen bebidas y equipos.", "lat": -34.481095, "lon": -58.670382, "precision": "Validado ArcGIS (StreetInt, score=99.83)", "match_addr": "Calle Carabobo & Avenida Libertador General San Martín, El Talar, Tigre"}, {"id": "2023-17", "anio": 2023, "fecha": "2023-08-22", "partido": "Tres de Febrero", "localidad": "Remedios de Escalada", "pu": "AP0000180401628412023", "lugar": "Supermercado Día - Ruta 8 y 1° de Mayo 6045", "extracto": "Alrededor de 40 personas rompen persiana de Supermercado Día (Ruta 8 y 1° de Mayo 6045) y dañan comercios linderos; 3 detenidos.", "lat": -34.562662, "lon": -58.610065, "precision": "ArcGIS (StreetInt, score=99.37)", "match_addr": "RP-8 & Calle 1 de Mayo, El Libertador, Caseros, Tres de Febrero, B1657, Provincia de Buenos Aires"}, {"id": "2023-18", "anio": 2023, "fecha": "2023-08-22", "partido": "Tres de Febrero", "localidad": "Ciudadela Norte", "pu": "PU 245043", "lugar": "Verdulería - Calle Roca 3316", "extracto": "3 aprehendidos por robo en verdulería ubicada en calle Roca 3316, Ciudadela Norte.", "lat": -34.622433, "lon": -58.544464, "precision": "ArcGIS (PointAddress, score=98.69)", "match_addr": "Avenida Militar 3316, Ciudadela, Caseros, Tres de Febrero, B1702, Provincia de Buenos Aires"}, {"id": "2023-19", "anio": 2023, "fecha": "2023-08-22", "partido": "Hurlingham", "localidad": "William Morris", "pu": "PU 245034", "lugar": "Autoservicio chino - Garay y Villegas (Villegas 1499)", "extracto": "Hurto modalidad piraña en autoservicio chino en Garay y Villegas (Villegas 1499), sustraen galletitas y bebidas alcohólicas.", "lat": -34.576833, "lon": -58.653415, "precision": "ArcGIS (StreetInt, score=98.98)", "match_addr": "Calle Juan de Garay & Calle General Conrado Villegas, William Case Morris, Hurlingham, B1686, Provincia de Buenos Aires"}, {"id": "2023-20", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Libertad", "pu": "PU 244944", "lugar": "Supermercado Argenchino - Gallo y Malvinas (Gallo 339)", "extracto": "10 personas ingresan a Supermercado Argenchino (Gallo y Malvinas / Gallo 339) y sustraen bebidas alcohólicas.", "lat": -34.702356, "lon": -58.696276, "precision": "ArcGIS (StreetInt, score=99.71)", "match_addr": "Calle Gallo & Calle Malvinas, Libertad, Merlo, B1716, Provincia de Buenos Aires"}, {"id": "2023-21", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Merlo", "pu": "PU 244925", "lugar": "Supermercado chino - Alte. Brown y 1ro. de Mayo", "extracto": "Alrededor de 15 personas (2 con palos) ingresan a supermercado chino en Alte. Brown y 1ro. de Mayo y fugan con 3 changos.", "lat": -34.677781, "lon": -58.715792, "precision": "ArcGIS (StreetInt, score=99.67)", "match_addr": "Calle Almirante Brown & Calle 1 de Mayo, Merlo, B1722, Provincia de Buenos Aires"}, {"id": "2023-22", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Merlo", "pu": "S/N", "lugar": "Supermercado Luna - Almirante Brown 1299 y 1ro. de Mayo", "extracto": "Unas 30 personas se concentran frente a Supermercado Luna (Alte. Brown 1299 y 1ro. de Mayo), dañan acceso y sustraen alimentos y bebidas.", "lat": -34.67765, "lon": -58.715874, "precision": "ArcGIS (PointAddress, score=98.97)", "match_addr": "Calle Almirante Brown 1299, Merlo, B1722, Provincia de Buenos Aires"}, {"id": "2023-23", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Libertad", "pu": "PU 244911", "lugar": "Supermercado Mi Barrio - Pasaje Sullivan y Ortiz", "extracto": "20 personas ingresan a Supermercado Mi Barrio (Pasaje Sullivan y Ortiz) y sustraen alimentos y bebidas alcohólicas.", "lat": -34.681296, "lon": -58.703177, "precision": "ArcGIS (StreetInt, score=95.86)", "match_addr": "Calle Elviara Sullivan & Calle Scalabrini Ortiz, Merlo, Provincia de Buenos Aires"}, {"id": "2023-24", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Merlo", "pu": "PU 244908", "lugar": "Supermercado Todo Suelto - Suárez y Gaboto (Gaboto 1201)", "extracto": "6 masculinos abordan de manera hostil y golpean al comerciante de Supermercado Todo Suelto (Suárez y Gaboto / Gaboto 1201).", "lat": -34.676464, "lon": -58.775366, "precision": "Validado ArcGIS (PointAddress, score=98.97)", "match_addr": "Calle Gaboto 1201, Merlo, Buenos Aires"}, {"id": "2023-25", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "San Antonio de Padua", "pu": "PU 245153", "lugar": "Carnicería Zagal - Av. Eva Perón y Noguera", "extracto": "Sustracción de cortes de carne en Carnicería Zagal (Av. Eva Perón y Noguera); 6 aprehendidos en Av. Eva Perón y Forest.", "lat": -34.682052, "lon": -58.680557, "precision": "ArcGIS (StreetInt, score=99.86)", "match_addr": "Avenida Eva Perón & Calle Noguera, San Antonio de Padua, Merlo, B1718, Provincia de Buenos Aires"}, {"id": "2023-26", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Libertad", "pu": "PU 245155", "lugar": "Supermercado Carrefour Express - Av. Eva Perón y Balcarce", "extracto": "6 masculinos rompen vidriera y persiana de Carrefour Express (Eva Perón y Balcarce) y sustraen mercadería; 1 aprehendido.", "lat": -34.689991, "lon": -58.688976, "precision": "ArcGIS (StreetInt, score=99.86)", "match_addr": "Avenida Eva Perón & Calle Balcarce, Libertad, Merlo, B1716, Provincia de Buenos Aires"}, {"id": "2023-27", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Libertad", "pu": "PU 245003", "lugar": "Supermercado Carrefour Express - Av. Eva Perón 4215", "extracto": "Autores ignorados se concentran frente a Carrefour Express (Av. Eva Perón 4215), dañan acceso y sustraen alimentos y bebidas.", "lat": -34.690035, "lon": -58.689114, "precision": "ArcGIS (StreetAddress, score=100)", "match_addr": "Avenida Eva Perón 4215, Libertad, Merlo, B1716, Provincia de Buenos Aires"}, {"id": "2023-28", "anio": 2023, "fecha": "2023-08-22", "partido": "Merlo", "localidad": "Libertad", "pu": "PU 245005", "lugar": "Carnicería Poncharelo - Av. Eva Perón y Helvecia", "extracto": "13 personas ingresan a Carnicería Poncharelo (Eva Perón y Helvecia) intentando sustraer mercadería; 3 aprehendidos.", "lat": -34.686046, "lon": -58.684693, "precision": "ArcGIS (StreetInt, score=99.86)", "match_addr": "Avenida Eva Perón & Calle Helvecia, Libertad, Merlo, Provincia de Buenos Aires"}, {"id": "2023-29", "anio": 2023, "fecha": "2023-08-22", "partido": "Tres de Febrero", "localidad": "Ciudadela Norte", "pu": "AP0000179101628322023", "lugar": "Carnicería y verdulería - Bergamini y San Roque", "extracto": "4 masculinos aprehendidos tras sustraer mercadería de carnicería y verdulería en Bergamini y San Roque.", "lat": -34.625579, "lon": -58.538678, "precision": "ArcGIS (StreetInt, score=99.7)", "match_addr": "Calle Bergamini & Calle San Roque, Ciudadela, Caseros, Tres de Febrero, B1702, Provincia de Buenos Aires"}, {"id": "2023-30", "anio": 2023, "fecha": "2023-08-23", "partido": "Bahía Blanca", "localidad": "Bahía Blanca", "pu": "PU 246219", "lugar": "Supermercado EASY - Bahía Blanca", "extracto": "Grupo de 20 personas intenta forzar portón trasero de Supermercado EASY tras convocatoria en redes; 10 aprehendidos.", "lat": -38.700432, "lon": -62.243711, "precision": "Validado ArcGIS (Easy - Av. Sarmiento 2153, Bahía Blanca)", "match_addr": "Avenida Sarmiento 2153 (Easy), Bahía Blanca, Buenos Aires"}, {"id": "2023-31", "anio": 2023, "fecha": "2023-08-23", "partido": "Campana", "localidad": "Campana", "pu": "PU 245227", "lugar": "Autoservicio - Colectora Norte y Di Luca", "extracto": "Aprox. 20 personas fuerzan portón de depósito de autoservicio en Colectora Norte y Di Luca y sustraen garrafas.", "lat": -34.202626, "lon": -58.934862, "precision": "ArcGIS (StreetInt, score=96.4)", "match_addr": "Calle Colectora Norte Ruta Nacional Nueve & Calle Doctor Julio Juan Di Luca, Campana, Provincia de Buenos Aires"}, {"id": "2023-32", "anio": 2023, "fecha": "2023-08-23", "partido": "Campana", "localidad": "Campana", "pu": "PU 245224", "lugar": "Supermercado Maxiconsumo - Colectora Sur y Gavazzi", "extracto": "Masculinos fuerzan portón trasero de Maxiconsumo (Colectora Sur y Gavazzi) y sustraen paquetes de harina; 2 aprehendidos.", "lat": -34.18272, "lon": -58.95556, "precision": "ArcGIS (POI, score=87.37)", "match_addr": "Maxiconsumo"}, {"id": "2023-33", "anio": 2023, "fecha": "2023-08-23", "partido": "General Pueyrredón", "localidad": "Mar del Plata", "pu": "PU 245299", "lugar": "Comercio (ferretería/ropa/kiosco) - Alvarado 8093", "extracto": "Entre 10 y 14 personas violentan puerta de comercio en Alvarado 8093 y sustraen elementos de ferretería, ropa y kiosco; 1 aprehendido.", "lat": -37.981902, "lon": -57.610484, "precision": "ArcGIS (StreetAddress, score=98.97)", "match_addr": "Calle Alvarado 8093, Mar del Plata, General Pueyrredón, B7606, Provincia de Buenos Aires"}, {"id": "2023-34", "anio": 2023, "fecha": "2023-08-23", "partido": "General Rodríguez", "localidad": "Las Malvinas", "pu": "S/N", "lugar": "Supermercado chino Super Centro - Corrientes y Sargento Cabral", "extracto": "Varios sujetos sustraen bebidas alcohólicas de Super Centro (Corrientes y Sargento Cabral) y arrojan piedras dañando vehículo del dueño.", "lat": -34.626286, "lon": -58.924215, "precision": "ArcGIS (StreetInt, score=97.5)", "match_addr": "Calle Corrientes & Calle Sargento Cabral, General Rodríguez, Provincia de Buenos Aires"}, {"id": "2023-35", "anio": 2023, "fecha": "2023-08-23", "partido": "José C. Paz", "localidad": "José C. Paz", "pu": "S/N", "lugar": "Supermercado Super Ideal - Naciones Unidas y Castañeda", "extracto": "Aprox. 25 personas intentan irrumpir en Super Ideal (Naciones Unidas y Castañeda) y arrojan piedras a policía; 1 aprehendido.", "lat": -34.506435, "lon": -58.784393, "precision": "ArcGIS (StreetInt, score=99.66)", "match_addr": "Calle Naciones Unidas & Calle Francisco Castañeda, José C. Paz, José Carlos Paz, José C. Paz, Provincia de Buenos Aires"}, {"id": "2023-36", "anio": 2023, "fecha": "2023-08-23", "partido": "Luján", "localidad": "Luján", "pu": "S/N", "lugar": "Supermercado Hexing - Cornelio Saavedra 851", "extracto": "Aprox. 10 personas intentan saquear Supermercado Hexing (Cornelio Saavedra 851) y sustraen una motocicleta de un empleado.", "lat": -34.576964, "lon": -59.114999, "precision": "ArcGIS (PointAddress, score=98.97)", "match_addr": "Calle saavedra 851, Luján, B6700, Provincia de Buenos Aires"}, {"id": "2023-37", "anio": 2023, "fecha": "2023-08-23", "partido": "Moreno", "localidad": "Cuartel V", "pu": "PU 245418", "lugar": "Av. Derqui e/ La Música y La Escultura (y Supermercado Luna)", "extracto": "Dos hechos: grupo armado con palos y piedras intenta saquear comercio en Av. Derqui e/ La Música y La Escultura (1 policía herido) y 300 personas intentan saquear Supermercado Luna en Av. Derqui e/ León Bouchet y Houssay.", "lat": -34.528874, "lon": -58.803625, "precision": "ArcGIS (StreetInt, score=99.86)", "match_addr": "Avenida Derqui & Calle La Música, Cuartel V, Moreno, B1740, Provincia de Buenos Aires"}, {"id": "2023-38", "anio": 2023, "fecha": "2023-08-23", "partido": "Moreno", "localidad": "Cuartel V", "pu": "PU 245422", "lugar": "Supermercado chino Super Derqui - Av. Derqui y Montevideo", "extracto": "Aprox. 200 personas saquean Super Derqui (Av. Derqui y Montevideo, 600 cajones de cerveza) y sustraen una moto policial.", "lat": -34.513099, "lon": -58.818923, "precision": "ArcGIS (StreetName, score=93.36)", "match_addr": "Avenida Derqui, Cuartel V, Moreno, Provincia de Buenos Aires"}, {"id": "2023-39", "anio": 2023, "fecha": "2023-08-23", "partido": "Moreno", "localidad": "Moreno", "pu": "PU 245408", "lugar": "Supermercado Día% - Av. Victorica y Av. Bartolomé Mitre", "extracto": "Saqueo a Supermercado Día% (Av. Victorica y Av. Bartolomé Mitre); 5 aprehendidos con mercadería y balanza.", "lat": -34.647149, "lon": -58.796677, "precision": "ArcGIS (StreetInt, score=99.73)", "match_addr": "Avenida Victorica & Calle Bartolomé Mitre, Moreno, B1744, Provincia de Buenos Aires"}, {"id": "2023-40", "anio": 2023, "fecha": "2023-08-23", "partido": "San Fernando", "localidad": "San Fernando", "pu": "S/N", "lugar": "Supermercado Carrefour - Ruta 202 y Colectora Este Panamericana", "extracto": "Autoconvocados ingresan por la fuerza robando y causando destrozos en Carrefour (Ruta 202 y Colectora Este Panamericana) tras cortes de luz.", "lat": -34.484965, "lon": -58.61419, "precision": "ArcGIS (StreetInt, score=95.07)", "match_addr": "RN-202 & Acceso a Ruta Panamericana, Don Torcuato, Tigre, Provincia de Buenos Aires"}, {"id": "2023-41", "anio": 2023, "fecha": "2023-08-23", "partido": "San Fernando", "localidad": "Virreyes", "pu": "S/N", "lugar": "Supermercado Dia% - Av. Avellaneda 3348", "extracto": "Autoconvocados ingresan por la fuerza robando y causando destrozos en Supermercado Dia% (Av. Avellaneda 3348) tras cortes de luz.", "lat": -34.458984, "lon": -58.568662, "precision": "Nominatim (supermarket, score=85)", "match_addr": "Dia Market, 3348, Avenida Nicolás Avellaneda, Virreyes, Partido de San Fernando, Buenos Aires, B1645, Argentina"}, {"id": "2023-42", "anio": 2023, "fecha": "2023-08-23", "partido": "San Isidro", "localidad": "Boulogne", "pu": "S/N", "lugar": "Supermercado Carrefour - Av. Bernardo de Irigoyen 2647", "extracto": "Autoconvocados ingresan por la fuerza robando y causando destrozos en Carrefour (Av. Bernardo de Irigoyen 2647) tras cortes de luz.", "lat": -34.490505, "lon": -58.588959, "precision": "ArcGIS (PointAddress, score=98.5)", "match_addr": "Calle Bernardo de Irigoyen 2647, Boulogne Sur Mer, San Isidro, B1609, Provincia de Buenos Aires"}, {"id": "2023-43", "anio": 2023, "fecha": "2023-08-23", "partido": "General San Martín", "localidad": "San Martín", "pu": "AP00001722-0163058/2023", "lugar": "Supermercado 50-09 - Coronel Mom y Pte. Juan Domingo Perón", "extracto": "Aprox. 15 personas violentan acceso de Supermercado 50-09 (Coronel Mom y Pte. Perón) y sustraen alimentos y alcohol.", "lat": -34.58134, "lon": -58.554116, "precision": "ArcGIS (StreetInt, score=99.66)", "match_addr": "Calle Coronel Mom & Avenida Presidente Juan Domingo Perón, San Martín, Ciudad del Libertador General San Martín, General San Martín, B1650, Provincia de Buenos Aires"}, {"id": "2023-44", "anio": 2023, "fecha": "2023-08-23", "partido": "San Nicolás", "localidad": "San Nicolás", "pu": "PU 246246", "lugar": "Supermercado Jazmín - Av. Savio y Los Robles", "extracto": "Aprox. 50 personas encapuchadas intentan ingresar a Supermercado Jazmín (Av. Savio y Los Robles) y previamente a Argenchino (Av. Savio y Bogado).", "lat": -33.362242, "lon": -60.185244, "precision": "ArcGIS (StreetName, score=94.53)", "match_addr": "Avenida Coronel Savio, San Nicolás de Los Arroyos, San Nicolás, Provincia de Buenos Aires"}, {"id": "2023-45", "anio": 2023, "fecha": "2023-08-23", "partido": "San Nicolás", "localidad": "San Nicolás", "pu": "PU 245286", "lugar": "Supermercado Schneider - Brown 725", "extracto": "Aprox. 7 masculinos dañan vidriera de Supermercado Schneider (Brown 725) y sustraen bebidas, carne, caja registradora y balanza; 1 menor aprehendido.", "lat": -33.357284, "lon": -60.204131, "precision": "ArcGIS (StreetName, score=95.68)", "match_addr": "Calle Almirante Brown, San Nicolás de Los Arroyos, San Nicolás, Provincia de Buenos Aires"}, {"id": "2023-46", "anio": 2023, "fecha": "2023-08-23", "partido": "Tigre", "localidad": "Tigre", "pu": "S/N", "lugar": "Supermercado Carrefour - Almirante Brown 371", "extracto": "Autoconvocados ingresan por la fuerza robando y causando destrozos en Carrefour (Almirante Brown 371) tras cortes de luz.", "lat": -34.433215, "lon": -58.565186, "precision": "ArcGIS (PointAddress, score=98.97)", "match_addr": "Calle Almirante Brown 371, Tigre, Provincia de Buenos Aires"}, {"id": "2023-47", "anio": 2023, "fecha": "2023-08-23", "partido": "Tigre", "localidad": "El Talar", "pu": "S/N", "lugar": "Supermercado Changomas - Colombia 1212", "extracto": "Autoconvocados ingresan por la fuerza robando y causando destrozos en Changomas (Colombia 1212, El Talar) tras cortes de luz.", "lat": -34.47349, "lon": -58.662234, "precision": "ArcGIS (StreetAddress, score=99.1)", "match_addr": "Calle Colombia 1212, El Talar, Tigre, B1618, Provincia de Buenos Aires"}, {"id": "2023-48", "anio": 2023, "fecha": "2023-08-23", "partido": "Tigre", "localidad": "El Talar", "pu": "S/N", "lugar": "Mayorista Maxiconsumo - Ruta 197 Nº 2815", "extracto": "Autoconvocados ingresan por la fuerza robando y causando destrozos en Mayorista Maxiconsumo (Ruta 197 Nº 2815, El Talar) tras cortes de luz.", "lat": -34.475864, "lon": -58.665951, "precision": "Validado ArcGIS (POI Maxiconsumo El Talar)", "match_addr": "Maxiconsumo, Ruta 197 Nº 2815, El Talar, Tigre"}, {"id": "2023-49", "anio": 2023, "fecha": "2023-08-23", "partido": "Tigre", "localidad": "Benavídez", "pu": "S/N", "lugar": "Supermercado Chino Paz - Ituzaingó 2529", "extracto": "Autoconvocados ingresan por la fuerza robando y causando destrozos en Supermercado Chino Paz (Ituzaingó 2529, Benavídez) tras cortes de luz.", "lat": -34.411598, "lon": -58.69067, "precision": "ArcGIS (StreetName, score=93.85)", "match_addr": "Calle Ituzaingó, Benavídez, Tigre, B1621, Provincia de Buenos Aires"}, {"id": "2023-50", "anio": 2023, "fecha": "2023-08-23", "partido": "Tigre", "localidad": "Don Torcuato", "pu": "PU 245164", "lugar": "Supermercado Chino - Buschiazzo y Lisandro de la Torre", "extracto": "Intento de saqueo a supermercado chino en Buschiazzo y Lisandro de la Torre (daños en vidrios); 4 aprehendidos.", "lat": -34.488311, "lon": -58.639217, "precision": "ArcGIS (StreetInt, score=99.71)", "match_addr": "Calle J. Buschiazzo & Calle Lisandro de La Torre, Don Torcuato, Tigre, B1611, Provincia de Buenos Aires"}, {"id": "2023-51", "anio": 2023, "fecha": "2023-08-23", "partido": "Tigre", "localidad": "Don Torcuato", "pu": "S/N", "lugar": "Supermercado Día% - Av. María y Av. Ángel Torcuato de Alvear", "extracto": "Aprox. 30 personas fuerzan persianas y puertas de Supermercado Día% (Av. María y Av. Ángel Torcuato de Alvear); encargado herido y 1 aprehendido.", "lat": -34.480399, "lon": -58.60425, "precision": "ArcGIS (StreetName, score=94.09)", "match_addr": "Avenida A. A. T. de Alvear, Don Torcuato, Tigre, Provincia de Buenos Aires"}, {"id": "2023-52", "anio": 2023, "fecha": "2023-08-24", "partido": "Arrecifes", "localidad": "Arrecifes", "pu": "PU 246433/246434", "lugar": "Supermercado El Paisano - Rodríguez Nasso y Ramón Lorenzo", "extracto": "2 aprehendidos intentando violentar rejas de Supermercado El Paisano (Rodríguez Nasso y Ramón Lorenzo).", "lat": -34.060473, "lon": -60.116191, "precision": "ArcGIS (StreetInt, score=98.71)", "match_addr": "Calle Rodnguez Nasso & Calle Intendente Ramon Lorenzo, Arrecifes, Provincia de Buenos Aires"}, {"id": "2023-53", "anio": 2023, "fecha": "2023-08-24", "partido": "General Rodríguez", "localidad": "General Rodríguez", "pu": "PU 246201", "lugar": "Supermercado Argenchino - Rivadavia y España", "extracto": "Varios sujetos cargan changuitos en Supermercado Argenchino (Rivadavia y España); clientes impiden robo de mercadería, sustraen un monitor.", "lat": -34.616965, "lon": -58.884304, "precision": "ArcGIS (StreetInt, score=99.67)", "match_addr": "Calle Rivadavia & Calle España, General Rodríguez, Provincia de Buenos Aires"}, {"id": "2023-54", "anio": 2023, "fecha": "2023-08-24", "partido": "La Plata", "localidad": "Melchor Romero", "pu": "PU 246481", "lugar": "Comercio La Amistad - Calle 32 e/ 155 y 156", "extracto": "10 masculinos (2 armados) ingresan a comercio La Amistad (calle 32 e/ 155 y 156, Melchor Romero) y sustraen caja registradora, bebidas y golosinas.", "lat": -34.945933, "lon": -58.018724, "precision": "ArcGIS (StreetInt, score=100)", "match_addr": "Calle 32 & Calle 155, Melchor Romero, La Plata, Provincia de Buenos Aires"}, {"id": "2023-55", "anio": 2023, "fecha": "2023-08-24", "partido": "Luján", "localidad": "Luján", "pu": "S/N", "lugar": "Hiper Chango Mas - Mario Bravo y R. Payró", "extracto": "2 masculinos aprehendidos por tentativa de saqueo en Hiper Chango Mas (Mario Bravo y Roberto Payró).", "lat": -34.54835, "lon": -59.111349, "precision": "ArcGIS (StreetInt, score=91.8)", "match_addr": "Calle Mario Bravo & Calle Payro, Luján, Provincia de Buenos Aires"}, {"id": "2023-56", "anio": 2023, "fecha": "2023-08-24", "partido": "San Nicolás", "localidad": "San Nicolás", "pu": "PU 246315", "lugar": "Supermercado chino Pombo - Calle Pombo 370", "extracto": "30 personas dañan persiana y vidrios de supermercado chino Pombo (Pombo 370) intentando saquear; 1 aprehendido.", "lat": -33.36462, "lon": -60.20178, "precision": "ArcGIS (StreetName, score=95.14)", "match_addr": "Calle Pombo, San Nicolás de Los Arroyos, San Nicolás, Provincia de Buenos Aires"}, {"id": "2023-57", "anio": 2023, "fecha": "2023-08-24", "partido": "San Nicolás", "localidad": "San Nicolás", "pu": "PU 246389", "lugar": "Supermercado Moraña - Insaurralde y Ruta Nacional 188", "extracto": "Grupo de personas ingresa por la fuerza a Supermercado Moraña (Insaurralde y RN 188) y sustrae bebidas alcohólicas y mercadería.", "lat": -33.368053, "lon": -60.197968, "precision": "ArcGIS (StreetInt, score=97.38)", "match_addr": "Calle Insaurralde Damaso & RN-188, San Nicolás de Los Arroyos, San Nicolás, Provincia de Buenos Aires"}, {"id": "2023-58", "anio": 2023, "fecha": "2023-08-25", "partido": "Almirante Brown", "localidad": "Longchamps", "pu": "PU 247348", "lugar": "Supermercado Victoria - Buenos Aires 1160 e/ Tieghi y Tornquist", "extracto": "Entre 8 y 10 masculinos encapuchados ingresan a Supermercado Victoria (Buenos Aires 1160) y sustraen bebidas y snacks.", "lat": -34.875265, "lon": -58.408089, "precision": "ArcGIS (StreetAddress, score=99.1)", "match_addr": "Calle Buenos Aires 1160, Longchamps, Almirante Brown, B1854, Provincia de Buenos Aires"}, {"id": "2023-59", "anio": 2023, "fecha": "2023-08-25", "partido": "José C. Paz", "localidad": "José C. Paz", "pu": "S/N", "lugar": "Súper de Barrio - Av. Presidente Perón 3748", "extracto": "Aprox. 20 personas violentan persiana y puerta de Súper de Barrio (Av. Presidente Perón 3748) y sustraen mercadería, caja, balanzas y changos.", "lat": -34.526399, "lon": -58.733546, "precision": "ArcGIS (StreetAddress, score=100)", "match_addr": "Avenida Presidente Juan Domingo Perón 3748, José C. Paz, José Carlos Paz, José C. Paz, B1665, Provincia de Buenos Aires"}, {"id": "2023-60", "anio": 2023, "fecha": "2023-08-22", "partido": "Bahía Blanca", "localidad": "Bahía Blanca", "pu": "S/N", "lugar": "Supermercado lindante a calle Don Bosco al 4000", "extracto": "5 personas rompen vidrio e ingresan al sector de devoluciones de supermercado y fugan hacia asentamiento sobre calle Don Bosco al 4000.", "lat": -38.7194, "lon": -62.304, "precision": "ArcGIS (POI, score=100)", "match_addr": "Don Bosco 4000"}]};
+    const isMobile = () => window.innerWidth <= 768;
+
+    function toggleSidebar(open) {
+      document.getElementById('sidebar').classList.toggle('open', open);
+      document.getElementById('backdrop').classList.toggle('show', open);
+    }
+
+    function toggleLayerMobile(year) {
+      const chk = document.getElementById(year === 2026 ? 'chk2026' : 'chk2023');
+      chk.checked = !chk.checked;
+      render();
+    }
+
+    const map = L.map('map', { zoomControl: true }).setView([-34.65, -58.55], isMobile() ? 9 : 10);
+
+    const googleStreets = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      attribution: '&copy; Google Maps', maxZoom: 20
+    }).addTo(map);
+    const googleHybrid = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+      attribution: '&copy; Google Maps', maxZoom: 20
+    });
+    const esriStreet = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri', maxZoom: 19
+    });
+    const esriLight = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri', maxZoom: 16
+    });
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri', maxZoom: 19
+    });
+
+    const layer2026 = L.layerGroup().addTo(map);
+    const layer2023 = L.layerGroup().addTo(map);
+
+    L.control.layers(
+      {
+        "Google Calles": googleStreets,
+        "Google Híbrido": googleHybrid,
+        "Esri Calles": esriStreet,
+        "Mapa Claro (Esri)": esriLight,
+        "Satélite (Esri)": sat
+      },
+      { "🔵 Eventos 2026 (16)": layer2026, "🔴 Eventos 2023 (60)": layer2023 },
+      { position: 'topright', collapsed: isMobile() }
+    ).addTo(map);
+
+    const markersById = {};
+    const allEvents = [...DATA['2026'], ...DATA['2023']];
+
+    // Populate partido filter
+    const partidos = [...new Set(allEvents.map(e => e.partido))].sort((a, b) => a.localeCompare(b, 'es'));
+    const sel = document.getElementById('partidoFilter');
+    partidos.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = p;
+      sel.appendChild(opt);
+    });
+
+    function makePopup(ev) {
+      const is2026 = ev.anio === 2026;
+      const tagClass = is2026 ? 'tag-2026' : 'tag-2023';
+      const tagText = is2026 ? `2026 · Reclamo alimentario` : `2023 · Incidente / Saqueo`;
+      let extra = '';
+      if (is2026) {
+        extra = `
+          <p><b>Actores:</b> ${ev.actores || '-'}</p>
+          <p><b>Convocados:</b> ${ev.personas || 'No especificado'} · <b>Corte:</b> ${ev.corte || '-'}</p>
+        `;
+      } else {
+        extra = `<p><b>PU / Causa:</b> ${ev.pu || 'S/N'}</p>`;
+      }
+      return `
+        <div class="popup-box">
+          <span class="popup-tag ${tagClass}">${tagText}</span>
+          <h3>${ev.lugar}</h3>
+          <p><b>Fecha:</b> ${ev.fecha} · <b>Partido:</b> ${ev.partido} (${ev.localidad})</p>
+          ${extra}
+          <p>${ev.extracto}</p>
+          <div class="popup-meta">ID: ${ev.id} · Coord: ${ev.lat}, ${ev.lon}<br/>${ev.precision}</div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const show2026 = document.getElementById('chk2026').checked;
+      const show2023 = document.getElementById('chk2023').checked;
+      const partido = document.getElementById('partidoFilter').value;
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      layer2026.clearLayers();
+      layer2023.clearLayers();
+      const listEl = document.getElementById('list-container');
+      listEl.innerHTML = '';
+
+      let c26 = 0, c23 = 0;
+
+      allEvents.forEach(ev => {
+        if (ev.lat == null || ev.lon == null) return;
+        if (ev.anio === 2026 && !show2026) return;
+        if (ev.anio === 2023 && !show2023) return;
+        if (partido && ev.partido !== partido) return;
+        if (q) {
+          const hay = `${ev.id} ${ev.partido} ${ev.localidad} ${ev.lugar} ${ev.actores || ''} ${ev.extracto}`.toLowerCase();
+          if (!hay.includes(q)) return;
+        }
+
+        const is2026 = ev.anio === 2026;
+        const marker = L.circleMarker([ev.lat, ev.lon], {
+          radius: isMobile() ? (is2026 ? 11 : 9) : (is2026 ? 9 : 7),
+          fillColor: is2026 ? '#2563eb' : '#dc2626',
+          color: '#ffffff',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: is2026 ? 0.92 : 0.85
+        }).bindPopup(makePopup(ev), { maxWidth: isMobile() ? 260 : 320 });
+
+        if (is2026) {
+          marker.addTo(layer2026);
+          c26++;
+        } else {
+          marker.addTo(layer2023);
+          c23++;
+        }
+        markersById[ev.id] = marker;
+
+        const card = document.createElement('div');
+        card.className = `ev-card ${is2026 ? 'y2026' : 'y2023'}`;
+        card.innerHTML = `
+          <div class="ev-top"><span>${ev.id} · ${ev.fecha}</span><span>${ev.partido}</span></div>
+          <div class="ev-place">${ev.lugar}</div>
+          <div class="ev-sub">${is2026 ? (ev.actores || '') : (ev.localidad + ' · ' + (ev.pu || 'S/N'))}</div>
+        `;
+        card.onclick = () => {
+          if (isMobile()) toggleSidebar(false);
+          map.setView([ev.lat, ev.lon], 15, { animate: true });
+          marker.openPopup();
+        };
+        listEl.appendChild(card);
+      });
+
+      document.getElementById('cnt2026').textContent = c26;
+      document.getElementById('cnt2023').textContent = c23;
+      document.getElementById('mCnt2026').textContent = c26;
+      document.getElementById('mCnt2023').textContent = c23;
+      document.getElementById('mBtn2026').classList.toggle('off', !show2026);
+      document.getElementById('mBtn2023').classList.toggle('off', !show2023);
+    }
+
+    function zoomTo(area) {
+      const views = {
+        pba: [[-36.3, -59.5], 7],
+        amba: [[-34.62, -58.58], 11],
+        mdp: [[-37.98, -57.58], 12],
+        laplata: [[-34.92, -57.96], 13],
+        sannicolas: [[-33.36, -60.20], 13],
+        bahia: [[-38.71, -62.27], 13],
+      };
+      const v = views[area];
+      if (v) {
+        if (isMobile()) toggleSidebar(false);
+        map.setView(v[0], v[1], { animate: true });
+      }
+    }
+
+    document.getElementById('chk2026').addEventListener('change', render);
+    document.getElementById('chk2023').addEventListener('change', render);
+    document.getElementById('partidoFilter').addEventListener('change', render);
+    document.getElementById('searchInput').addEventListener('input', render);
+
+    render();
+  </script>
+</body>
+</html>
